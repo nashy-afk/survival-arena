@@ -124,22 +124,22 @@
         <div class="shop-item">
             <b style="color: #00ffcc;">Speedy Boots</b>
             <span>Move faster around the map.</span>
-            <button class="buy-btn" id="btn-boots" onclick="buyUpgrade('boots', 10)">Cost: 10 pts</button>
+            <button class="buy-btn" id="btn-boots" onclick="buyUpgrade('boots', 10)" disabled>Cost: 10 pts</button>
         </div>
         <div class="shop-item">
             <b style="color: #00ffcc;">Plasma Beams</b>
             <span>Make laser size bigger.</span>
-            <button class="buy-btn" id="btn-size" onclick="buyUpgrade('size', 50)">Cost: 50 pts</button>
+            <button class="buy-btn" id="btn-size" onclick="buyUpgrade('size', 50)" disabled>Cost: 50 pts</button>
         </div>
         <div class="shop-item">
             <b style="color: #00ffcc;">Hyper Fire</b>
             <span>Massively faster fire-rate.</span>
-            <button class="buy-btn" id="btn-speed" onclick="buyUpgrade('speed', 200)">Cost: 200 pts</button>
+            <button class="buy-btn" id="btn-speed" onclick="buyUpgrade('speed', 200)" disabled>Cost: 200 pts</button>
         </div>
         <div class="shop-item">
             <b style="color: #00ffcc;">Shotgun Spread</b>
             <span>Fires 3 lasers at once!</span>
-            <button class="buy-btn" id="btn-shotgun" onclick="buyUpgrade('shotgun', 1000)">Cost: 1000 pts</button>
+            <button class="buy-btn" id="btn-shotgun" onclick="buyUpgrade('shotgun', 1000)" disabled>Cost: 1000 pts</button>
         </div>
     </div>
 
@@ -221,7 +221,6 @@
         if (type === 'speed') gun.fireRate = Math.max(60, gun.fireRate - 110);
         if (type === 'shotgun') {
             gun.multishot = true;
-            document.getElementById("btn-shotgun").disabled = true; 
             document.getElementById("btn-shotgun").innerText = "MAXED OUT";
         }
 
@@ -232,7 +231,9 @@
         document.getElementById("btn-boots").disabled = (points < 10);
         document.getElementById("btn-size").disabled = (points < 50);
         document.getElementById("btn-speed").disabled = (points < 200);
-        if (!gun.multishot) {
+        if (gun.multishot) {
+            document.getElementById("btn-shotgun").disabled = true;
+        } else {
             document.getElementById("btn-shotgun").disabled = (points < 1000);
         }
     }
@@ -247,103 +248,121 @@
             x = Math.random() * canvas.width;
             y = Math.random() < 0.5 ? -20 : canvas.height + 20;
         }
+        
         enemies.push({
-            x: x, y: y, radius: 11,
-            speed: Math.random() * 1.4 + 0.7,
+            x: x,
+            y: y,
+            radius: 12,
+            speed: 1.5 + Math.random() * 1.5,
             color: "#ff3366"
         });
     }
-    let spawnInterval = setInterval(spawnEnemy, 900); 
 
-    function getDistance(x1, y1, x2, y2) {
-        return Math.hypot(x2 - x1, y2 - y1);
-    }
+    // Set enemy spawning loop interval (1.2 seconds)
+    setInterval(spawnEnemy, 1200);
 
     function update() {
         if (isGameOver) return;
 
-        if (isMouseDown) fireBullet();
+        // Player movement handling (WASD & Arrows)
+        if (keys['w'] || keys['arrowup']) player.y = Math.max(player.radius, player.y - player.speed);
+        if (keys['s'] || keys['arrowdown']) player.y = Math.min(canvas.height - player.radius, player.y + player.speed);
+        if (keys['a'] || keys['arrowleft']) player.x = Math.max(player.radius, player.x - player.speed);
+        if (keys['d'] || keys['arrowright']) player.x = Math.min(canvas.width - player.radius, player.x + player.speed);
 
-        if (keys["w"] || keys["arrowup"]) player.y -= player.speed;
-        if (keys["s"] || keys["arrowdown"]) player.y += player.speed;
-        if (keys["a"] || keys["arrowleft"]) player.x -= player.speed;
-        if (keys["d"] || keys["arrowright"]) player.x += player.speed;
+        // Continuous clicking to fire
+        if (isMouseDown) {
+            fireBullet();
+        }
 
-        player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
-        player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+        // Bullet mechanics
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            let b = bullets[i];
+            b.x += b.vx;
+            b.y += b.vy;
 
-        bullets.forEach((bullet, bIndex) => {
-            bullet.x += bullet.vx;
-            bullet.y += bullet.vy;
-            if (bullet.x < 0 || bullet.x > canvas.width || bullet.y < 0 || bullet.y > canvas.height) {
-                bullets.splice(bIndex, 1);
+            // Purge offscreen bullets
+            if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+                bullets.splice(i, 1);
             }
-        });
+        }
 
-        enemies.forEach((enemy, eIndex) => {
-            const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-            enemy.x += Math.cos(angle) * enemy.speed;
-            enemy.y += Math.sin(angle) * enemy.speed;
+        // Enemy mechanics & Collision framework
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            
+            // AI tracker pathing to player
+            let angle = Math.atan2(player.y - e.y, player.x - e.x);
+            e.x += Math.cos(angle) * e.speed;
+            e.y += Math.sin(angle) * e.speed;
 
-            if (getDistance(player.x, player.y, enemy.x, enemy.y) < player.radius + enemy.radius) {
-                player.hp -= 10;
-                hpElement.innerText = Math.max(0, player.hp);
-                enemies.splice(eIndex, 1);
-                
-                if (player.hp <= 0) {
-                    isGameOver = true;
-                    gameOverScreen.style.display = "block";
-                    clearInterval(spawnInterval);
-                }
-            }
+            // Player collision check
+            let distToPlayer = Math.hypot(player.x - e.x, player.y - e.y);
+            if (distToPlayer < player.radius + e.radius) {
 Use code with caution.
-});
-bullets.forEach((bullet, bIndex) => {
-enemies.forEach((enemy, eIndex) => {
-if (getDistance(bullet.x, bullet.y, enemy.x, enemy.y) < bullet.radius + enemy.radius) {
-enemies.splice(eIndex, 1);
-bullets.splice(bIndex, 1);
-points += 1;
-scoreElement.innerText = points;
+player.hp -= 20;
+hpElement.innerText = Math.max(0, player.hp);
+enemies.splice(i, 1);
+if (player.hp <= 0) {
+isGameOver = true;
+gameOverScreen.style.display = "block";
 }
-});
-});
+continue;
+}
+// Bullet hits enemy tracking
+for (let j = bullets.length - 1; j >= 0; j--) {
+let b = bullets[j];
+let distToBullet = Math.hypot(b.x - e.x, b.y - e.y);
+if (distToBullet < b.radius + e.radius) {
+points += 5;
+scoreElement.innerText = points;
 updateShopButtons();
+enemies.splice(i, 1);
+bullets.splice(j, 1);
+break;
+}
+}
+}
 }
 function draw() {
+// Clear board canvas
 ctx.clearRect(0, 0, canvas.width, canvas.height);
-ctx.strokeStyle = "#1b1d2a";
-for (let i = 0; i < canvas.width; i += 40) {
-ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
-}
-for (let j = 0; j < canvas.height; j += 40) {
-ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(canvas.width, j); ctx.stroke();
-}
-bullets.forEach(b => {
-ctx.fillStyle = b.color;
-ctx.shadowBlur = 6; ctx.shadowColor = b.color;
-ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill();
-});
-enemies.forEach(e => {
-ctx.fillStyle = e.color;
-ctx.shadowBlur = 8; ctx.shadowColor = e.color;
-ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill();
-});
-ctx.shadowBlur = 0;
-const angle = Math.atan2(mouseY - player.y, mouseX - player.x);
-ctx.save();
-ctx.translate(player.x, player.y);
-ctx.rotate(angle);
-ctx.fillStyle = "#ffffff";
-ctx.fillRect(10, -3, 18, 6);
-ctx.restore();
+// Render player character
+ctx.beginPath();
+ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
 ctx.fillStyle = player.color;
-ctx.beginPath(); ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2); ctx.fill();
+ctx.shadowBlur = 15;
+ctx.shadowColor = player.color;
+ctx.fill();
+ctx.closePath();
+// Render projectiles
+bullets.forEach(b => {
+ctx.beginPath();
+ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+ctx.fillStyle = b.color;
+ctx.shadowBlur = 10;
+ctx.shadowColor = b.color;
+ctx.fill();
+ctx.closePath();
+});
+// Render targets
+enemies.forEach(e => {
+ctx.beginPath();
+ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+ctx.fillStyle = e.color;
+ctx.shadowBlur = 12;
+ctx.shadowColor = e.color;
+ctx.fill();
+ctx.closePath();
+});
+// Reset canvas blur modifications
+ctx.shadowBlur = 0;
 }
 function gameLoop() {
 update();
 draw();
 requestAnimationFrame(gameLoop);
 }
+// Initialize application runtime
 gameLoop();
 
